@@ -1,0 +1,18 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual Environment
+.venv/
+
+# Environment variables
+.env
+
+# IDE
+.idea/
+*.iml
+
+# ADK artifacts
+.adk/artifacts/
+.adk/session.db
