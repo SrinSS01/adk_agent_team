@@ -1,6 +1,9 @@
 ---
-name: a2ui-surface-update-json-creator
+name: a2ui-json-creator
 description: Generates valid A2UI v0.8 JSON payloads for streaming agent-to-UI communication. Guides the agent through constructing well-formed surfaceUpdate, dataModelUpdate, beginRendering, and deleteSurface messages using the standard catalog component library and proper data-binding patterns.
+metadata:
+  additional-tools:
+    - unflatten-json
 ---
 
 # A2UI Surface Update JSON Creator
@@ -522,35 +525,57 @@ Emit this **after** all `surfaceUpdate` and `dataModelUpdate` messages:
 
 ## Phase 7: Complete Example
 
-A results card with a dynamic title, image, and action button:
+A results card with a dynamic title, image, and action button.
 
-```jsonl
-{"dataModelUpdate":{"surfaceId":"result_card","path":"/","contents":[{"key":"title","valueString":"Eiffel Tower"},{"key":"imageUrl","valueString":"https://example.com/eiffel.jpg"},{"key":"itemId","valueString":"place-001"}]}}
-{"surfaceUpdate":{"surfaceId":"result_card","components":[{"id":"root-col","component":{"Column":{"children":{"explicitList":["hero-img","title-text","action-row"]},"crossAxisAlignment":"stretch"}}},{"id":"hero-img","component":{"Image":{"url":{"path":"/imageUrl"},"fit":"cover","sizeHint":"largeFeature"}}},{"id":"title-text","component":{"Text":{"content":{"path":"/title"},"usageHint":"h2"}}},{"id":"action-row","component":{"Row":{"children":{"explicitList":["learn-btn"]},"mainAxisAlignment":"end"}}},{"id":"learn-btn","component":{"Button":{"label":{"literalString":"Learn more"},"isPrimary":true,"action":{"name":"item_selected","context":{"id":{"path":"/itemId"}}}}}}]}}
-{"beginRendering":{"surfaceId":"result_card","root":"root-col"}}
-```
+First, design the three logical A2UI messages as you normally would:
+
+1. `dataModelUpdate` — seed `title`, `imageUrl`, `itemId`
+2. `surfaceUpdate` — define `root-col`, `hero-img`, `title-text`, `action-row`, `learn-btn`
+3. `beginRendering` — point to `root-col`
+
+Then flatten **each message independently** using `flatten_json` (separator `_`) and pass the resulting flat
+dict to the tool call. Example flat dict for the `dataModelUpdate` message:
+
+{"dataModelUpdate_surfaceId": "result_card",
+"dataModelUpdate_path": "/",
+"dataModelUpdate_contents_0_key": "title",
+"dataModelUpdate_contents_0_valueString": "Eiffel Tower",
+"dataModelUpdate_contents_1_key": "imageUrl",
+"dataModelUpdate_contents_1_valueString": "https://example.com/eiffel.jpg",
+"dataModelUpdate_contents_2_key": "itemId",
+"dataModelUpdate_contents_2_valueString": "place-001"}
 
 ---
 
 ## Output Format
 
-**Always return raw JSONL — never wrap the output in a markdown code block.**
+**Do not return raw JSONL or nested JSON directly.** Instead:
 
-The response must be plain text with one JSON object per line, with no surrounding ` ```json `, ` ```jsonl `, or any other markdown formatting. The consumer parses each line directly as JSON; markdown fences will break parsing.
+1. Produce a **flat key-value dictionary** for each A2UI message using the same flattening rules as the
+   `flatten_json` Python package (default separator `_`).
+2. Pass each flat dictionary individually to the downstream `tool_call` that reconstructs the full JSON.
+3. **Return the final JSON produced by the tool call** — not the flat dict. The flat dict is only an
+   intermediate input to the tool; the tool's output (the reconstructed JSON) is what you surface to the user.
 
-Correct:
-```
-{"dataModelUpdate":{"surfaceId":"s1",...}}
-{"surfaceUpdate":{"surfaceId":"s1",...}}
-{"beginRendering":{"surfaceId":"s1","root":"root-id"}}
-```
+Rules for building the flat dict:
 
-Wrong (do not do this):
-````
-```jsonl
-{"surfaceUpdate":...}
-```
-````
+- Flatten **one A2UI message per tool call** — do not merge multiple messages into a single flat dict.
+- Use `_` as the separator between nesting levels (e.g., `surfaceUpdate_surfaceId`).
+- Array elements are indexed numerically starting at `0`
+  (e.g., `surfaceUpdate_components_0_id`, `surfaceUpdate_components_1_id`).
+- All values must be scalars — strings, numbers, or booleans. No nested objects or arrays as values.
+- Emit the tool calls in the correct A2UI message order:
+    1. `dataModelUpdate` (if dynamic data exists)
+    2. `surfaceUpdate`
+    3. `beginRendering`
+
+Example flat dict passed **into** the tool for a minimal `beginRendering`:
+
+{"beginRendering_surfaceId": "result_card",
+"beginRendering_root": "root-col"}
+
+The tool reconstructs this back to `{"beginRendering": {"surfaceId": "result_card", "root": "root-col"}}`.
+**That reconstructed JSON is what you return.**
 
 ---
 
